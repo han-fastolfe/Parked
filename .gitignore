@@ -1,0 +1,47 @@
+# Gradle files
+.gradle/
+build/
+
+# Android Studio / IntelliJ files
+.idea/
+*.iml
+*.iws
+*.ipr
+local.properties
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Output files
+*.apk
+*.aar
+*.ap_
+*.dex
+
+# Log files
+*.log
+
+# macOS
+.DS_Store
+
+# User-specific files
+.idea/workspace.xml
+.idea/tasks.xml
+.idea/assetWizardSettings.xml
+.idea/dictionaries
+.idea/shelf/
+
+# Keystore files (NEVER commit your production keystore)
+*.jks
+*.keystore
+*.p12
+
+# Google Services
+google-services.json
+
+# Local history
+.idea/shelf/
+.idea/navEditor.xml
+
+#
+

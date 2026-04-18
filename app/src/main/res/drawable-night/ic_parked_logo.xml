@@ -1,0 +1,28 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="256"
+    android:viewportHeight="256">
+    <!-- Main Black Circle with White Border -->
+    <circle
+        android:centerX="128"
+        android:centerY="128"
+        android:fillColor="#000000"
+        android:gradientRadius="0"
+        android:pathData="M 128,128 m -120,0 a 120,120 0 1,1 240,0 a 120,120 0 1,1 -240,0"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="10" />
+    <!-- Inner Green Circle -->
+    <circle
+        android:centerX="128"
+        android:centerY="128"
+        android:fillColor="#00000000"
+        android:gradientRadius="0"
+        android:pathData="M 128,128 m -97.5,0 a 97.5,97.5 0 1,1 195,0 a 97.5,97.5 0 1,1 -195,0"
+        android:strokeColor="@color/parked_primary"
+        android:strokeWidth="25" />
+    <!-- Letter 'p' (White) -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="m 100.815621,180.880203 v -68.181885 h 17.719848 v 7.30188 q 3.674195,-4.60437 6.743775,-6.232177 4.139282,-2.185914 9.162231,-2.185914 9.906372,0 15.301392,7.580933 5.441528,7.580933 5.441528,18.743042 0,12.324829 -5.906616,18.83606 -5.906616,6.464721 -14.929321,6.464721 -4.371826,0 -7.999512,-1.488281 -3.581177,-1.488281 -6.418213,-4.418335 v 23.579956 z m 18.975586,-43.346191 q 0,5.860107 2.464966,8.697143 2.464965,2.837036 6.232177,2.837036 3.302124,0 5.534546,-2.697509 2.232422,-2.744019 2.232422,-9.255249 0,-5.999634 -2.325439,-8.790162 -2.32544,-2.837036 -5.674073,-2.837036 -3.627685,0 -6.046142,2.837036 -2.418457,2.837037 -2.418457,9.208741 z" />
+</vector>
