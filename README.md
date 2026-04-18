@@ -10,7 +10,7 @@ Parked is a specialized Android application designed for parking lot enforcement
 -   **Offline First**: Synchronizes remote configurations and CSV databases to local storage, allowing for rapid lookups even in areas with poor connectivity.
 -   **Visitor Tracking**: Visualizes visitor permits with time-based status indicators (Active, Upcoming, or Expired) and color-coded alerts for easy identification.
 -   **Watched List Alerts**: Instant visual feedback when a scanned plate matches a licence plate in a list.
--   **Dynamic Configuration**: Entirely driven by a remote `config.ini` file, allowing administrators to update lot details, logos, and list URLs without app updates.
+-   **Dynamic Configuration**: Entirely driven by a remote `parked.conf` (HOCON) file, allowing administrators to update lot details, logos, and list URLs without app updates.
 
 ## Technical Architecture
 
@@ -25,25 +25,33 @@ Parked is a specialized Android application designed for parking lot enforcement
 
 ## Configuration Setup
 
-The app expects a remote `config.ini` file at the root of the provided URL. The structure follows a standard INI format:
+The app expects a remote `parked.conf` file (HOCON format) at the root of the provided URL. The structure follows the HOCON format:
 
-```ini
-[metadata]
-version=0.1.0
+```hocon
+metadata {
+  version = "0.1.0"
+}
 
-[organization]
-organization_name=My Organization
-organization_logo=logo.png
-organization_banner=banner.png
-orgnaization_color=#0000FF
+organization {
+  name = "Han Fastolfe Corp."
+  banner = "hfc-banner.png"
+  logo = "hfc-logo.png"
+  color = "#00FFFF"
+}
 
-[Main Lot]
-allowed_list=allowed.csv
-visitor_list=visitors.csv
-watched_list=watched.csv
-lot_logo=lot_logo.png
-lot_color=#0000FF
+# Grouping the lots into a nested object for better organization
+lots {
+  "Front Lot" {
+    allowed_list = "front-lot-allowed.csv"
+    visitor_list = "front-lot-visitors.csv"
+    watched_list = "front-lot-watched.csv"
+    logo = "front-lot-logo.png"
+    color = "#0000FF"
+  }
+}
 ```
+
+Legacy `config.ini` support is also maintained.
 
 ### CSV Format Requirements
 
@@ -63,7 +71,7 @@ lot_color=#0000FF
 1.  Clone the repository.
 2.  Open the project in Android Studio.
 3.  Build and run on your device.
-4.  Navigate to **Settings** and add a Site URL pointing to your `config.ini`.
+4.  Navigate to **Settings** and add a Site URL pointing to your host (where `parked.conf` resides).
 
 ## License
 
