@@ -25,10 +25,11 @@ object HcnParser {
             name = "string"
             color = "string"
         }
-        lots = {} 
+        lots = [] 
     """)
 
   private val LOT_SCHEMA = ConfigFactory.parseString("""
+        name = "string"
         allowed_list = "string"
         visitor_list = "string"
         color = "string"
@@ -62,18 +63,14 @@ object HcnParser {
       // 3. Process Dynamic Lots
       val parkingLots = mutableListOf<ParkingLot>()
       if (config.hasPath("lots")) {
-        val lotsMap = config.getObject("lots")
+        val lotsList = config.getConfigList("lots")
 
-        for (lotKey in lotsMap.keys) {
-          // Use quoted path to handle keys with spaces like "Front Lot"
-          val lotPath = "lots.\"$lotKey\""
-          val lotConfig = config.getConfig(lotPath)
-
+        for (lotConfig in lotsList) {
           // Validate required keys for this specific lot entry
           lotConfig.checkValid(LOT_SCHEMA)
 
           parkingLots.add(ParkingLot(
-            name = lotKey,
+            name = lotConfig.getString("name"),
             color = lotConfig.getString("color"),
             allowedPath = lotConfig.getString("allowed_list"),
             allowedListUrl = resolveUrl(lotConfig.getString("allowed_list"))!!,

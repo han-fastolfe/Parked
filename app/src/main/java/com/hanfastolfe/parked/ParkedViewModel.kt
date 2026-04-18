@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.hanfastolfe.parked.io.encodings.BOMUtils
 import com.hanfastolfe.parked.config.IniParser
 import com.hanfastolfe.parked.config.HcnParser
 import com.hanfastolfe.parked.config.CsvParser
@@ -81,16 +82,17 @@ class ParkedViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     suspend fun updateExistingSite(site: Site): String? {
-        // val configUrl = if (site.url.endsWith("/")) "${site.url}config.ini" else "${site.url}/config.ini"
-        val configUrl = if (site.url.endsWith("/")) "${site.url}parked.conf" else "${site.url}/parked.conf"
+        val confUrl = if (site.url.endsWith("/")) "${site.url}parked.conf" else "${site.url}/parked.conf"
+        val iniUrl = if (site.url.endsWith("/")) "${site.url}config.ini" else "${site.url}/config.ini"
         val existingConfig = organizations.find { it.site.url == site.url }
         
-        val metadata = withContext(Dispatchers.IO) { NetworkClient.fetchMetadata(configUrl, site) }
-        val remoteLastModified = metadata?.lastModified?.let {
+        // Try parked.conf first
+        val metadataConf = withContext(Dispatchers.IO) { NetworkClient.fetchMetadata(confUrl, site) }
+        val remoteLastModifiedConf = metadataConf?.lastModified?.let {
             try { httpDateFormat.parse(it)?.time } catch (e: Exception) { null }
         }
 
-        if (existingConfig != null && remoteLastModified != null && existingConfig.lastUpdated == remoteLastModified) {
+        if (existingConfig != null && remoteLastModifiedConf != null && existingConfig.lastUpdated == remoteLastModifiedConf) {
             val updatedConfig = downloadAssets(existingConfig)
             withContext(Dispatchers.IO) {
                 dbHelper.updateSiteByUrl(site, updatedConfig)
@@ -99,11 +101,30 @@ class ParkedViewModel(application: Application) : AndroidViewModel(application) 
             return null
         }
 
-        return when (val result = withContext(Dispatchers.IO) { NetworkClient.fetchFile(configUrl, site) }) {
+        val resultConf = withContext(Dispatchers.IO) { NetworkClient.fetchFile(confUrl, site) }
+        if (resultConf is NetworkClient.NetworkResult.Success) {
+            val parsedConfig = HcnParser.parse(resultConf.content, site)
+            if (parsedConfig != null) {
+                val configWithTimestamp = parsedConfig.copy(lastUpdated = remoteLastModifiedConf ?: System.currentTimeMillis())
+                val config = downloadAssets(configWithTimestamp)
+                withContext(Dispatchers.IO) {
+                    dbHelper.updateSiteByUrl(site, config)
+                }
+                loadSitesFromDatabase()
+                return null
+            }
+        }
+
+        // Fallback to config.ini
+        val metadataIni = withContext(Dispatchers.IO) { NetworkClient.fetchMetadata(iniUrl, site) }
+        val remoteLastModifiedIni = metadataIni?.lastModified?.let {
+            try { httpDateFormat.parse(it)?.time } catch (e: Exception) { null }
+        }
+
+        return when (val resultIni = withContext(Dispatchers.IO) { NetworkClient.fetchFile(iniUrl, site) }) {
             is NetworkClient.NetworkResult.Success -> {
-                // val parsedConfig = IniParser.parse(result.content, site) ?: return "Failed to parse configuration"
-                val parsedConfig = HcnParser.parse(result.content, site) ?: return "Failed to parse configuration"
-                val configWithTimestamp = parsedConfig.copy(lastUpdated = remoteLastModified ?: System.currentTimeMillis())
+                val parsedConfig = IniParser.parse(resultIni.content, site) ?: return "Failed to parse configuration"
+                val configWithTimestamp = parsedConfig.copy(lastUpdated = remoteLastModifiedIni ?: System.currentTimeMillis())
                 val config = downloadAssets(configWithTimestamp)
                 withContext(Dispatchers.IO) {
                     dbHelper.updateSiteByUrl(site, config)
@@ -111,25 +132,45 @@ class ParkedViewModel(application: Application) : AndroidViewModel(application) 
                 loadSitesFromDatabase()
                 null
             }
-            is NetworkClient.NetworkResult.Failure -> result.message
+            is NetworkClient.NetworkResult.Failure -> resultIni.message
         }
     }
 
     suspend fun tryAddSite(site: Site): String? {
         val sanitizedUrl = site.url.trim().replace(" ", "")
-        // val configUrl = if (sanitizedUrl.endsWith("/")) "${sanitizedUrl}config.ini" else "$sanitizedUrl/config.ini"
-        val configUrl = if (sanitizedUrl.endsWith("/")) "${sanitizedUrl}parked.conf" else "$sanitizedUrl/parked.conf"
+        val confUrl = if (sanitizedUrl.endsWith("/")) "${sanitizedUrl}parked.conf" else "$sanitizedUrl/parked.conf"
+        val iniUrl = if (sanitizedUrl.endsWith("/")) "${sanitizedUrl}config.ini" else "$sanitizedUrl/config.ini"
 
-        val metadata = withContext(Dispatchers.IO) { NetworkClient.fetchMetadata(configUrl, site) }
-        val remoteLastModified = metadata?.lastModified?.let {
+        // Try parked.conf first
+        val metadataConf = withContext(Dispatchers.IO) { NetworkClient.fetchMetadata(confUrl, site) }
+        val remoteLastModifiedConf = metadataConf?.lastModified?.let {
             try { httpDateFormat.parse(it)?.time } catch (e: Exception) { null }
         }
 
-        return when (val result = withContext(Dispatchers.IO) { NetworkClient.fetchFile(configUrl, site) }) {
+        val resultConf = withContext(Dispatchers.IO) { NetworkClient.fetchFile(confUrl, site) }
+        if (resultConf is NetworkClient.NetworkResult.Success) {
+            val parsedConfig = HcnParser.parse(resultConf.content, site)
+            if (parsedConfig != null) {
+                val configWithTimestamp = parsedConfig.copy(lastUpdated = remoteLastModifiedConf ?: System.currentTimeMillis())
+                val config = downloadAssets(configWithTimestamp)
+                withContext(Dispatchers.IO) {
+                    dbHelper.insertSite(site, config)
+                }
+                loadSitesFromDatabase()
+                return null
+            }
+        }
+
+        // Fallback to config.ini
+        val metadataIni = withContext(Dispatchers.IO) { NetworkClient.fetchMetadata(iniUrl, site) }
+        val remoteLastModifiedIni = metadataIni?.lastModified?.let {
+            try { httpDateFormat.parse(it)?.time } catch (e: Exception) { null }
+        }
+
+        return when (val resultIni = withContext(Dispatchers.IO) { NetworkClient.fetchFile(iniUrl, site) }) {
             is NetworkClient.NetworkResult.Success -> {
-                // val parsedConfig = IniParser.parse(result.content, site) ?: return "Failed to parse configuration"
-                val parsedConfig = HcnParser.parse(result.content, site) ?: return "Failed to parse configuration"
-                val configWithTimestamp = parsedConfig.copy(lastUpdated = remoteLastModified ?: System.currentTimeMillis())
+                val parsedConfig = IniParser.parse(resultIni.content, site) ?: return "Failed to parse configuration"
+                val configWithTimestamp = parsedConfig.copy(lastUpdated = remoteLastModifiedIni ?: System.currentTimeMillis())
                 val config = downloadAssets(configWithTimestamp)
                 withContext(Dispatchers.IO) {
                     dbHelper.insertSite(site, config)
@@ -137,7 +178,7 @@ class ParkedViewModel(application: Application) : AndroidViewModel(application) 
                 loadSitesFromDatabase()
                 null
             }
-            is NetworkClient.NetworkResult.Failure -> result.message
+            is NetworkClient.NetworkResult.Failure -> resultIni.message
         }
     }
 
@@ -279,15 +320,17 @@ class ParkedViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private suspend fun refreshSiteInternal(site: Site): Boolean {
-        // val configUrl = if (site.url.endsWith("/")) "${site.url}config.ini" else "${site.url}/config.ini"
-        val configUrl = if (site.url.endsWith("/")) "${site.url}parked.conf" else "${site.url}/parked.conf"
+        val confUrl = if (site.url.endsWith("/")) "${site.url}parked.conf" else "${site.url}/parked.conf"
+        val iniUrl = if (site.url.endsWith("/")) "${site.url}config.ini" else "${site.url}/config.ini"
         val existingConfig = organizations.find { it.site.url == site.url }
-        val metadata = withContext(Dispatchers.IO) { NetworkClient.fetchMetadata(configUrl, site) }
-        val remoteLastModified = metadata?.lastModified?.let {
+        
+        // Try parked.conf first
+        val metadataConf = withContext(Dispatchers.IO) { NetworkClient.fetchMetadata(confUrl, site) }
+        val remoteLastModifiedConf = metadataConf?.lastModified?.let {
             try { httpDateFormat.parse(it)?.time } catch (e: Exception) { null }
         }
 
-        if (existingConfig != null && remoteLastModified != null && existingConfig.lastUpdated == remoteLastModified) {
+        if (existingConfig != null && remoteLastModifiedConf != null && existingConfig.lastUpdated == remoteLastModifiedConf) {
             val updatedConfig = downloadAssets(existingConfig)
             withContext(Dispatchers.IO) {
                 dbHelper.updateConfigOnly(site.url, updatedConfig)
@@ -301,13 +344,39 @@ class ParkedViewModel(application: Application) : AndroidViewModel(application) 
             return true
         }
 
-        val result = withContext(Dispatchers.IO) { NetworkClient.fetchFile(configUrl, site) }
+        val resultConf = withContext(Dispatchers.IO) { NetworkClient.fetchFile(confUrl, site) }
+        if (resultConf is NetworkClient.NetworkResult.Success) {
+            val parsedConfig = HcnParser.parse(resultConf.content, site)
+            if (parsedConfig != null) {
+                val configWithTimestamp = parsedConfig.copy(lastUpdated = remoteLastModifiedConf ?: System.currentTimeMillis())
+                val config = downloadAssets(configWithTimestamp)
+                withContext(Dispatchers.IO) {
+                    dbHelper.updateConfigOnly(site.url, config)
+                }
+                withContext(Dispatchers.Main) {
+                    val index = organizations.indexOfFirst { it.site.url == site.url }
+                    if (index != -1) {
+                        organizations[index] = config
+                    } else {
+                        organizations.add(config)
+                    }
+                }
+                return true
+            }
+        }
+
+        // Fallback to config.ini
+        val metadataIni = withContext(Dispatchers.IO) { NetworkClient.fetchMetadata(iniUrl, site) }
+        val remoteLastModifiedIni = metadataIni?.lastModified?.let {
+            try { httpDateFormat.parse(it)?.time } catch (e: Exception) { null }
+        }
+
+        val resultIni = withContext(Dispatchers.IO) { NetworkClient.fetchFile(iniUrl, site) }
         
-        return when (result) {
+        return when (resultIni) {
             is NetworkClient.NetworkResult.Success -> {
-                // val parsedConfig = IniParser.parse(result.content, site) ?: return false
-                val parsedConfig = HcnParser.parse(result.content, site) ?: return false
-                val configWithTimestamp = parsedConfig.copy(lastUpdated = remoteLastModified ?: System.currentTimeMillis())
+                val parsedConfig = IniParser.parse(resultIni.content, site) ?: return false
+                val configWithTimestamp = parsedConfig.copy(lastUpdated = remoteLastModifiedIni ?: System.currentTimeMillis())
                 val config = downloadAssets(configWithTimestamp)
                 withContext(Dispatchers.IO) {
                     dbHelper.updateConfigOnly(site.url, config)
@@ -331,7 +400,7 @@ class ParkedViewModel(application: Application) : AndroidViewModel(application) 
             val fileName = lot.localAllowedFile ?: getCacheFileName(lot.allowedListUrl, lot.allowedPath)
             val file = File(context.filesDir, fileName)
             val content = if (file.exists()) {
-                NetworkClient.readFileWithBom(file)
+                BOMUtils.readFileWithBom(file)
             } else null
             if (content != null) {
                 CsvParser.parseAllowed(content)
@@ -348,7 +417,7 @@ class ParkedViewModel(application: Application) : AndroidViewModel(application) 
         return withContext(Dispatchers.IO) {
             val fileName = lot.localVisitorFile ?: getCacheFileName(lot.visitorListUrl, lot.visitorPath)
             val file = File(context.filesDir, fileName)
-            val content = if (file.exists()) NetworkClient.readFileWithBom(file) else null
+            val content = if (file.exists()) BOMUtils.readFileWithBom(file) else null
             if (content != null) {
                 CsvParser.parseVisitors(content)
             } else {
@@ -365,7 +434,7 @@ class ParkedViewModel(application: Application) : AndroidViewModel(application) 
         return withContext(Dispatchers.IO) {
             val fileName = lot.localWatchedFile ?: getCacheFileName(url, lot.watchedPath!!)
             val file = File(context.filesDir, fileName)
-            val content = if (file.exists()) NetworkClient.readFileWithBom(file) else null
+            val content = if (file.exists()) BOMUtils.readFileWithBom(file) else null
             if (content != null) {
                 CsvParser.parseAllowed(content)
             } else {

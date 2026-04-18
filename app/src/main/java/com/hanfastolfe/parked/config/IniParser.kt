@@ -5,9 +5,34 @@ import com.hanfastolfe.parked.ParkingLot
 import com.hanfastolfe.parked.Site
 import java.io.BufferedReader
 import java.io.StringReader
+import kotlin.random.Random
 
 object IniParser {
     private val ALLOWED_VERSIONS = listOf("0.1.0")
+    private const val DEFAULT_ALLOWED_CSV = "data:text/csv,plate%2Cnote"
+    private const val DEFAULT_VISITOR_CSV = "data:text/csv,plate%2Cfrom%2Cto%2Cnote"
+
+    private fun generateRandomColor(): String {
+        return "#%06X".format(Random.nextInt(0xFFFFFF + 1))
+    }
+
+    private fun generateShadeOrTint(baseColor: String): String {
+        val color = try {
+            baseColor.removePrefix("#").toInt(16)
+        } catch (e: Exception) {
+            Random.nextInt(0xFFFFFF + 1)
+        }
+        val r = (color shr 16) and 0xFF
+        val g = (color shr 8) and 0xFF
+        val b = color and 0xFF
+
+        fun shift(c: Int): Int {
+            val delta = Random.nextInt(-40, 41)
+            return (c + delta).coerceIn(0, 255)
+        }
+
+        return "#%02X%02X%02X".format(shift(r), shift(g), shift(b))
+    }
 
     fun parse(content: String, site: Site): OrganizationConfig? {
         val sections = mutableMapOf<String, MutableMap<String, String>>()
@@ -18,14 +43,14 @@ object IniParser {
             val trimmed = line.trim()
             if (trimmed.isNotEmpty() && !trimmed.startsWith(";") && !trimmed.startsWith("#")) {
                 if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
-                    currentSectionName = trimmed.substring(1, trimmed.length - 1).trim().lowercase()
-                    sections.getOrPut(currentSectionName) { mutableMapOf() }
+                    currentSectionName = trimmed.substring(1, trimmed.length - 1).trim()
+                    sections.getOrPut(currentSectionName.lowercase()) { mutableMapOf() }
                 } else if (trimmed.contains("=")) {
                     val parts = trimmed.split("=", limit = 2)
                     val key = parts[0].trim().lowercase()
                     val value = parts[1].trim()
                     currentSectionName?.let {
-                        sections[it]?.put(key, value)
+                        sections[it.lowercase()]?.put(key, value)
                     }
                 }
             }
@@ -36,37 +61,54 @@ object IniParser {
 
         fun resolveUrl(path: String?): String? {
             if (path == null || path.isBlank()) return null
-            if (path.startsWith("http://") || path.startsWith("https://")) return path
+            if (path.startsWith("http://") || path.startsWith("https://") || path.startsWith("data:")) return path
             return baseUrl + path.removePrefix("/")
         }
 
         // Validation
         val metadata = sections["metadata"] ?: return null
-        val version = metadata["version"] ?: return null
-        if (version !in ALLOWED_VERSIONS) return null
+        val version = metadata["version"]
+        if (version.isNullOrBlank() || version !in ALLOWED_VERSIONS) return null
 
         val orgSection = sections["organization"] ?: return null
-        val orgName = orgSection["organization_name"] ?: orgSection["organisation_name"] ?: return null
+        val orgName = orgSection["organization_name"]
+        if (orgName.isNullOrBlank()) return null
+
+        val orgColor = if (orgSection["organization_color"].isNullOrBlank()) {
+            generateRandomColor()
+        } else {
+            orgSection["organization_color"]!!
+        }
 
         val lots = mutableListOf<ParkingLot>()
-        sections.forEach { (name, props) ->
-            if (name != "metadata" && name != "organization") {
+        sections.forEach { (sectionKey, props) ->
+            if (sectionKey != "metadata" && sectionKey != "organization") {
+                // Determine the lot name: prefer 'lot_name' key, otherwise use the section header
+                val rawName = props["lot_name"] ?: sectionKey
+                val lotName = rawName.split(' ').joinToString(" ") { it.replaceFirstChar { c -> c.uppercase() } }
+                
                 val allowed = props["allowed_list"]
-                val visitors = props["visitor_list"]
-                if (allowed != null && visitors != null) {
-                    lots.add(ParkingLot(
-                        name = name.split(' ').joinToString(" ") { it.replaceFirstChar { c -> c.uppercase() } },
-                        allowedListUrl = resolveUrl(allowed)!!,
-                        visitorListUrl = resolveUrl(visitors)!!,
-                        watchedListUrl = resolveUrl(props["watched_list"]),
-                        logoUrl = resolveUrl(props["lot_logo"]),
-                        allowedPath = allowed,
-                        visitorPath = visitors,
-                        watchedPath = props["watched_list"],
-                        logoPath = props["lot_logo"],
-                        color = props["lot_color"]
-                    ))
+                val visitors = props["visitor_list"] ?: props["visitors_list"]
+                val watched = props["watched_list"]
+                
+                val lotColor = if (props["lot_color"].isNullOrBlank()) {
+                    generateShadeOrTint(orgColor)
+                } else {
+                    props["lot_color"]!!
                 }
+
+                lots.add(ParkingLot(
+                    name = lotName,
+                    allowedListUrl = resolveUrl(allowed) ?: DEFAULT_ALLOWED_CSV,
+                    visitorListUrl = resolveUrl(visitors) ?: DEFAULT_VISITOR_CSV,
+                    watchedListUrl = resolveUrl(watched) ?: DEFAULT_ALLOWED_CSV,
+                    logoUrl = resolveUrl(props["lot_logo"]),
+                    allowedPath = allowed ?: "",
+                    visitorPath = visitors ?: "",
+                    watchedPath = watched ?: "",
+                    logoPath = props["lot_logo"],
+                    color = lotColor
+                ))
             }
         }
 
@@ -77,7 +119,7 @@ object IniParser {
             logoUrl = resolveUrl(orgSection["organization_logo"]),
             bannerPath = orgSection["organization_banner"],
             logoPath = orgSection["organization_logo"],
-            color = orgSection["organization_color"],
+            color = orgColor,
             lots = lots
         )
     }

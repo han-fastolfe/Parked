@@ -39,16 +39,17 @@ organization {
   color = "#00FFFF"
 }
 
-# Grouping the lots into a nested object for better organization
-lots {
-  "Front Lot" {
+# Grouping the lots into an array for better organization
+lots [
+  {
+    name = "Front Lot"
     allowed_list = "front-lot-allowed.csv"
     visitor_list = "front-lot-visitors.csv"
     watched_list = "front-lot-watched.csv"
     logo = "front-lot-logo.png"
     color = "#0000FF"
   }
-}
+]
 ```
 
 Legacy `config.ini` support is also maintained.

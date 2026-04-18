@@ -458,7 +458,7 @@ fun LotGridItem(lot: ParkingLot, viewModel: ParkedViewModel, onClick: () -> Unit
                 modifier = Modifier
                     .size(80.dp)
                     .border(
-                        width = 2.dp,
+                        width = 1.dp,
                         color = contentColor,
                         shape = RoundedCornerShape(20.dp),
                     )
@@ -652,7 +652,7 @@ fun ConfigView(viewModel: ParkedViewModel, onBack: () -> Unit) {
                                 enabled = !isAdding && url.isNotBlank()
                             ) {
                                 if (isAdding) CircularProgressIndicator(modifier = Modifier.size(24.dp))
-                                else Text("Save Site")
+                                else Text("Save")
                             }
 
                             if (!isAdding) {
